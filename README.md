@@ -14,13 +14,21 @@ This repository contains the implementation code for adapting the IDIR framework
 
 | Category | Unregistered | Thesis (ReLU) | `register_fire.py` | AUC@25 |
 |---|---|---|---|---|
-| S (71) | 29 px | 69 px | 1.2 px | 0.948 |
-| P (49) | 785 px | 692 px | 2.1 px | 0.805 |
-| A (14) | 44 px | 68 px | 4.7 px | 0.751 |
+| S (71) | 29 px | 69 px | 0.8 px | 0.965 |
+| P (49) | 785 px | 692 px | 1.6 px | 0.922 |
+| A (14) | 44 px | 68 px | 2.4 px | 0.875 |
+| All (134) | | | 1.1 px | 0.940 |
 
 ![Registered pairs by error threshold](figures/fire_before_after.png)
 
-The thesis runs scored raw grey-level NCC, which mostly follows illumination fixed to the camera, so the true alignment often scored worse than not moving. The script removes local brightness and contrast, scores only the overlap, finds a global transform first and lets the network refine it.
+The thesis runs scored raw grey-level NCC, which mostly follows illumination fixed to the camera, so the true alignment often scored worse than not moving. The script:
+
+1. removes local brightness and contrast, and scores only the overlap;
+2. finds candidate rotations and translations by exhaustive search;
+3. lets image patches vote for their own displacement and fits a robust quadratic map to the votes;
+4. trains the implicit network on what the quadratic map leaves over, with a folding penalty.
+
+AUC@25 is the success curve integrated from 0 to 25 px. For reference, RetinaRegNet reports 0.901 ([paper](https://arxiv.org/abs/2404.16017)). Settings were tuned on 66 pairs; the other 68 scored 0.946. The landmarks of P37 are [known to be wrong](https://github.com/ruc-aimc-lab/SuperRetina/blob/main/data/README.md); it is included here.
 
 ## Reference
 
