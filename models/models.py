@@ -515,4 +515,4 @@ class ImplicitRegistrator2d:
                 f.write("%s\n" % item)
             
 
-        general.plot_loss_curves(self.loss_list, self.data_loss_list, self.epochs, self.save_folder)
+        general.plot_loss_curves(self.data_loss_list, self.loss_list, self.epochs, self.save_folder)

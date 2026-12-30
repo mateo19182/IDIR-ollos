@@ -47,7 +47,7 @@ for type in network_types:
             if target == "FIRE":
                 mask_path, feature_mask_path = os.path.join(data_dir, 'Masks', 'mask.png'), os.path.join(data_dir,'Masks', 'feature_mask.png')
                 fixed_mask, moving_mask = imageio.imread(mask_path), imageio.imread(feature_mask_path)
-                for i in range(0, 14+49+70):  #14+49+70
+                for i in range(0, 14+49+71):  #14+49+71
                     result = general.load_image_FIRE(i, (data_dir))
                     if result is None or i%5 != 0:
                         continue
