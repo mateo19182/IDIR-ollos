@@ -30,6 +30,8 @@ The thesis runs scored raw grey-level NCC, which mostly follows illumination fix
 
 AUC@25 is the success curve integrated from 0 to 25 px. For reference, RetinaRegNet reports 0.901 ([paper](https://arxiv.org/abs/2404.16017)). Settings were tuned on 66 pairs; the other 68 scored 0.946. The landmarks of P37 are [known to be wrong](https://github.com/ruc-aimc-lab/SuperRetina/blob/main/data/README.md); it is included here.
 
+On [COph100](https://arxiv.org/abs/2501.02800) (491 pairs of infant retinas, different camera, same settings) it scores 0.764 with SuperRetina's AUC formula, below the best published 0.809 without vessel segmentation (SuperGlue). Median error is 3.8 px at 640 px, but 37 pairs end above 25 px, mostly because the global search picks the wrong position.
+
 ## Reference
 
 Implicit Neural Representations for Deformable Image Registration MIDL 2022 paper:
