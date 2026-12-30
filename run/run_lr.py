@@ -51,7 +51,7 @@ for type in network_types:
                 feature_mask_path = os.path.join(data_dir,'Masks', 'feature_mask.png')
                 fixed_mask = imageio.imread(mask_path)
                 moving_mask = imageio.imread(feature_mask_path)
-                for i in range(14+49, 14+49+70):  #14+49+70
+                for i in range(14+49, 14+49+71):  #14+49+71
                     result = general.load_image_FIRE(i, (data_dir))
                     if result is None or i%3 != 0:
                         continue

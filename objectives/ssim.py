@@ -33,7 +33,7 @@ class SSIM_(_Loss):
         #     plt.savefig('ssim_images.png')
         #     self.saved_once = True
         
-        ssim_val = ssim(fixed, warped, data_range=1, size_average=True)
+        ssim_val = ssim(fixed, warped, data_range=255, size_average=True)
 
         # plt.figure()
         # plt.imshow(fixed.detach().cpu()[0, 0, :, :], cmap='gray')

@@ -6,10 +6,11 @@ import matplotlib.pyplot as plt
 def extract_threshold(file_path):
     with open(file_path, 'r') as file:
         for line in file:
-            match = re.search(r'Threshold for 90% success rate: (\d+\.\d+|Not achieved)', line)
+            # FIRE protocol: a pair succeeds when its mean landmark error is below the threshold
+            match = re.match(r'Mean Distance: (\d+\.\d+)', line)
             if match:
-                value = match.group(1)
-                return float(value) if value != 'Not achieved' else None
+                value = float(match.group(1))
+                return value if value <= 25 else None
     return None
 
 def collect_thresholds(base_path):

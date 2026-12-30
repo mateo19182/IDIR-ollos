@@ -27,7 +27,6 @@ def compute_hyper_elastic_loss_2d(
     length_loss = 0.5 * alpha_l * length_loss
 
     area_loss = torch.det(grad_y) - 1
-    area_loss = torch.maximum(area_loss, torch.zeros_like(area_loss)) 
     area_loss = torch.pow(area_loss, 2)
     area_loss = torch.sum(area_loss) 
     area_loss = alpha_a * area_loss

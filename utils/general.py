@@ -95,7 +95,7 @@ def make_uniform_coordinate_tensor(mask, dims, batch_size):
         valid_coords = valid_coords.repeat(num_repeats, 1)
     
     # Step 6: Select the required number of points
-    selected_coords = even_coords[:batch_size]
+    selected_coords = valid_coords[:batch_size]
 
     return selected_coords.cuda()
 
@@ -417,7 +417,7 @@ def calculate_metrics(thresholds, success_rates, dists, og_dists, save_path):
     return [auc, mean_dist, success_rates, success]
 
 def test_FIRE(dfv, ground_truth, vol_shape, save_path, reg_img, fixed_image, moving_image):
-    scale = vol_shape[0]/2912
+    scale = (vol_shape[0] - 1) / (2912 - 1)
     dists, og_dists, success_rates = [], [], []
     thresholds = np.arange(0, 25, 0.1)  # 0.1 to 25.0 in steps of 0.1
     fig, axes = plt.subplots(1, 4, figsize=(20, 5))
@@ -517,7 +517,7 @@ def test_FIRE(dfv, ground_truth, vol_shape, save_path, reg_img, fixed_image, mov
     return calculate_metrics(thresholds, success_rates, dists, og_dists, save_path)
 
 def test_RFMID(dfv, matrix, vol_shape, save_path, reg_img, fixed_image, moving_image, mask):
-    scale = vol_shape[0]/mask.shape[0]
+    scale = (vol_shape[0] - 1) / (mask.shape[0] - 1)
     # print(scale)
     dists, og_dists, success_rates = [], [], []
     thresholds = np.arange(0.1, 25.1, 0.1)  # 0.1 to 25.0 in steps of 0.1
@@ -561,7 +561,7 @@ def test_RFMID(dfv, matrix, vol_shape, save_path, reg_img, fixed_image, moving_i
 
     ground_truth = []
     for points in xy_points:
-        if mask[points[0], points[1]]:
+        if mask[points[1], points[0]]:
             x, y= transform_point( points[0], points[1], matrix)
             ground_truth.append([points[0], points[1], x, y])
 
@@ -644,8 +644,9 @@ def test_RFMID(dfv, matrix, vol_shape, save_path, reg_img, fixed_image, moving_i
     x_coords, y_coords = np.meshgrid(np.arange(W), np.arange(H))
     x_down = x_coords[::stride, ::stride]
     y_down = y_coords[::stride, ::stride]
-    u = dfv[::stride, ::stride, 1]  # dx
-    v = dfv[::stride, ::stride, 0]  # dy
+    # dfv holds absolute positions x + u(x) in [-1, 1]; subtract the grid to get u(x) in pixels
+    u = (dfv[::stride, ::stride, 1] + 1) * (W - 1) / 2 - x_down
+    v = (dfv[::stride, ::stride, 0] + 1) * (H - 1) / 2 - y_down
     magnitudes = np.sqrt(u**2 + v**2) 
 
     quiv = ax[2].quiver(
@@ -654,7 +655,7 @@ def test_RFMID(dfv, matrix, vol_shape, save_path, reg_img, fixed_image, moving_i
         magnitudes,
         angles='xy', 
         scale_units='xy', 
-        scale=0.05,
+        scale=1,
         cmap='jet', 
         alpha=0.9,
         width=0.005 
