@@ -9,6 +9,7 @@ folding penalty. Landmarks are used only to score the result.
 import argparse
 import csv
 import glob
+import itertools
 import os
 import time
 
@@ -22,7 +23,11 @@ from networks.networks import MLP
 FULL = 2912  # FIRE image side, the unit of every reported error
 RES = 1024  # working resolution
 SEARCH_RES = 256
-HYPOTHESES = 5  # search peaks refined for every pair
+ANGLES = np.arange(-40, 40.1, 5)
+SCALES = [0.8, 0.87, 0.94, 1, 1.07, 1.15, 1.25]  # eyes grow and cameras zoom between visits
+HYPOTHESES = 24  # search peaks refined at half resolution
+FINALISTS = 6  # and at full resolution
+RIM = 25  # working pixels ignored while choosing the position: the bright rim belongs to the camera
 # (scale, patch half-size, search radius, grid step, first and last inlier distance, quadratic)
 GLOBAL_STAGES = [
     (0.5, 24, 44, 20, 0.04, 0.02, False),
@@ -101,8 +106,8 @@ def global_search(fixed, moving, fixed_mask, moving_mask, min_overlap=0.2):
     F1, F2, W = fft(f).conj(), fft(f * f).conj(), fft(wf).conj()
 
     scores, rotations = [], []
-    for angle in np.deg2rad(np.arange(-20, 20.1, 2.5)):
-        c, s = np.cos(angle), np.sin(angle)
+    for angle, scale in itertools.product(np.deg2rad(ANGLES), SCALES):
+        c, s = scale * np.cos(angle), scale * np.sin(angle)
         R = torch.tensor([[c, -s], [s, c]], dtype=torch.float, device=device)
         grid = F.affine_grid(F.pad(R, (0, 1))[None], (1, 1, r, r), align_corners=True)
         wm = (F.grid_sample(wm0, grid, align_corners=True) > 0.99).float()
@@ -117,7 +122,7 @@ def global_search(fixed, moving, fixed_mask, moving_mask, min_overlap=0.2):
         ncc = cov / (var_f * var_m).sqrt()
         ncc[count < min_overlap * wf.sum()] = -2
 
-        scores.append(ncc * (count / wf.sum()).clamp(max=1) ** 0.25)  # mild preference for overlap
+        scores.append(ncc * (count / wf.sum()).clamp(max=1) ** 0.5)  # mild preference for overlap
         rotations.append(R)
 
     scores, found = torch.stack(scores), []
@@ -192,33 +197,53 @@ def robust_fit(x, y, w, first, last, quadratic):
     return F.pad(C, (0, 0, 0, 6 - len(C)))
 
 
-def global_map(fixed, moving, fixed_mask, moving_mask):
-    """6x2 quadratic coefficients: refine every search peak, keep the best-scoring one."""
-    f, m = masked_blur(fixed, fixed_mask, 2), masked_blur(moving, moving_mask, 2)
-    full = (f, m, fixed_mask, moving_mask)
-    small = [F.interpolate(z, scale_factor=0.5, mode="area") for z in full]
+def trim(mask, r):
+    padded = F.pad(1 - mask, (1,) * 4, value=1)
+    return 1 - F.max_pool2d(padded, 2 * r + 1, 1, r)[..., 1:-1, 1:-1]
+
+
+def refine(C, images, small, stages):
+    """Alternate patch votes and robust fits. Returns the map and its weighted share of agreeing patches."""
+    agreement = 0
+    for scale, half, radius, step, first, last, quadratic in stages:
+        layers = small if scale < 1 else images
+        x, y, w = patch_votes(*layers, lambda p: basis(p) @ C, half, radius, step)
+        fit = robust_fit(x, y, w, first, last, quadratic) if (w > 0).sum() >= 12 else None
+        if fit is None:
+            break
+        C = fit
+        agree = (basis(x) @ C - y).norm(dim=-1) < 0.01
+        agreement = (w.sqrt() * agree).sum() / layers[2][..., step // 2 :: step, step // 2 :: step].sum()
+    return C, float(agreement)
+
+
+def layers(fixed, moving, fixed_mask, moving_mask):
+    images = (masked_blur(fixed, fixed_mask, 2), masked_blur(moving, moving_mask, 2), fixed_mask, moving_mask)
+    small = [F.interpolate(z, scale_factor=0.5, mode="area") for z in images]
     small[2:] = [(z > 0.99).float() for z in small[2:]]
-    inside = fixed_mask[0, 0].nonzero().flip(-1).float() / (RES - 1) * 2 - 1
+    return images, small
+
+
+def global_map(fixed, moving, fixed_mask, moving_mask):
+    """6x2 quadratic coefficients: refine the search peaks, keep the one most patches agree with."""
+    fm, mm = trim(fixed_mask, RIM), trim(moving_mask, RIM)
+    images, small = layers(fixed, moving, fm, mm)
+    inside = fm[0, 0].nonzero().flip(-1).float() / (RES - 1) * 2 - 1
     x = inside[torch.randint(len(inside), (20000,), device=fixed.device)]
-    best = (-2, None)
-    for R, t in global_search(fixed, moving, fixed_mask, moving_mask):
-        C = torch.cat([t[None], R.T, torch.zeros(3, 2, device=fixed.device)])
-        for scale, half, radius, step, first, last, quadratic in GLOBAL_STAGES:
-            images = small if scale < 1 else full
-            votes = patch_votes(*images, lambda p: basis(p) @ C, half, radius, step)
-            fit = robust_fit(*votes, first, last, quadratic) if (votes[2] > 0).sum() >= 12 else None
-            if fit is None:
-                break
-            C = fit
+
+    def score(C, agreement):
         y = basis(x) @ C
-        overlap = (sample(moving_mask, y)[:, 0] > 0.99).float() + 1e-6
-        share = overlap.mean().item()
-        score = weighted_ncc(sample(f, x)[:, 0], sample(m, y)[:, 0], overlap).item() * share**0.25
-        if share > 0.15 and score > best[0]:
-            best = (score, C)
-    if best[1] is None:
-        raise RuntimeError("no hypothesis with enough overlap")
-    return best[1]
+        overlap = (sample(mm, y)[:, 0] > 0.99).float() + 1e-6
+        if overlap.mean() < 0.15:
+            return -2
+        return agreement * weighted_ncc(sample(images[0], x)[:, 0], sample(images[1], y)[:, 0], overlap).item()
+
+    maps = [torch.cat([t[None], R.T, torch.zeros(3, 2, device=fixed.device)])
+            for R, t in global_search(fixed * fm, moving * mm, fm, mm)]
+    for keep, stages in ((FINALISTS, GLOBAL_STAGES[:3]), (1, GLOBAL_STAGES[3:])):
+        found = [refine(C, images, small, stages) for C in maps]
+        maps = [C for C, a in sorted(found, key=lambda f: -score(*f))[:keep]]
+    return refine(maps[0], *layers(fixed, moving, fixed_mask, moving_mask), GLOBAL_STAGES[3:])[0]
 
 
 def jacobian(x, u):
