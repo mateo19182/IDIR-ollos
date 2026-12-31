@@ -1,18 +1,14 @@
-"""Register FIRE retinal pairs: local patch votes, a robust quadratic map and an implicit network.
+"""Register two retinal images: local patch votes, a robust quadratic map and an implicit network.
 
 phi(x) = q(x) + u(x). Every patch of the fixed image votes for its own displacement, and a
 vote counts only if its neighbours agree. q is a robust quadratic fit to the votes; the
-network u fits what q leaves over, coarse to fine, with a folding penalty. Landmarks are
-used only to score the result.
+network u fits what q leaves over, coarse to fine, with a folding penalty.
 
-    python register_fire.py --data data/FIRE --categories SPA --out out/register_fire.csv
+    phi = register(normalise(fixed, fixed_mask, "cuda"), normalise(moving, moving_mask, "cuda"))
+
+benchmark.py runs it on the public benchmarks.
 """
-import argparse
-import csv
-import glob
 import itertools
-import os
-import time
 
 import cv2
 import numpy as np
@@ -21,7 +17,6 @@ import torch.nn.functional as F
 
 from networks.networks import MLP
 
-FULL = 2912  # FIRE image side, the unit of every reported error
 RES = 1024  # working resolution
 FINE = 2048  # last network round, for images at least 1.5 times RES
 SEARCH_RES = 256
@@ -82,10 +77,6 @@ def normalise(image, mask, device):
         x = (x - masked_blur(x, m, sigma)) * m
         out[res] = x / (masked_blur(x * x, m, sigma).sqrt() + 1), m
     return out
-
-
-def load_mask(path):
-    return cv2.erode((cv2.imread(path, 0) > 0).astype(np.uint8), np.ones((25, 25)))
 
 
 def sample(image, points):
@@ -335,58 +326,3 @@ def register(fixed, moving, local=True, iterations=300, alpha=1.0, seed=1):
             optimizer.step()
             schedule.step()
     return phi
-
-
-def landmark_error(phi, landmarks, device):
-    """Mean distance in full-resolution pixels between phi(fixed) and moving landmarks."""
-    p = torch.tensor(landmarks, device=device, dtype=torch.float) / ((FULL - 1) / 2) - 1
-    with torch.no_grad():
-        return ((phi(p[:, :2]) - p[:, 2:]) * (FULL - 1) / 2).norm(dim=1).mean().item()
-
-
-def fire_auc(errors):
-    """Area under the FIRE success curve, integrated over thresholds from 0 to 25 px."""
-    return np.clip(1 - np.asarray(errors) / 25, 0, None).mean()
-
-
-def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--data", default="data/FIRE")
-    p.add_argument("--categories", default="SPA")
-    p.add_argument("--no-network", action="store_true", help="stop at the quadratic map")
-    p.add_argument("--seed", type=int, default=1)
-    p.add_argument("--stride", type=int, default=1, help="use every n-th pair")
-    p.add_argument("--out", default="out/register_fire.csv")
-    args = p.parse_args()
-
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    mask = load_mask(os.path.join(args.data, "Masks", "mask.png"))
-    files = sorted(glob.glob(os.path.join(args.data, "Ground Truth", "*.txt")))
-    names = [os.path.basename(f).split("_")[2] for f in files]
-    pairs = [(n, f) for n, f in zip(names, files) if n[0] in args.categories][:: args.stride]
-
-    rows = []
-    for name, file in pairs:
-        landmarks = np.loadtxt(file)
-        fixed, moving = [
-            normalise(cv2.imread(os.path.join(args.data, "Images", f"{name}_{k}.jpg")), mask, device) for k in (1, 2)
-        ]
-        start = time.time()
-        phi = register(fixed, moving, not args.no_network, seed=args.seed)
-        before = np.linalg.norm(landmarks[:, :2] - landmarks[:, 2:], axis=1).mean()
-        after = landmark_error(phi, landmarks, device)
-        rows.append((name, before, after))
-        print(f"{name}: {before:.1f} -> {after:.1f} px ({time.time() - start:.0f}s)", flush=True)
-
-    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-    with open(args.out, "w", newline="") as f:
-        csv.writer(f).writerows([("pair", "before_px", "after_px"), *rows])
-    for c in args.categories:
-        before, after = np.array([r[1:] for r in rows if r[0][0] == c]).reshape(-1, 2).T
-        if len(after):
-            print(f"{c} (n={len(after)}): median {np.median(before):.1f} -> {np.median(after):.1f} px, "
-                  f"AUC@25 {fire_auc(before):.3f} -> {fire_auc(after):.3f}")
-
-
-if __name__ == "__main__":
-    main()

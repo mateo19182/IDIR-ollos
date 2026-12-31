@@ -4,6 +4,10 @@ data/temp/*
 data/processed/*
 results/*
 data/FIRE/*
+data/FIMD/*
+data/COPH100/*
+data/MEMO/*
+data/FLORI21/*
 data/RFMID/*
 data/IDIR/*
 data/retinos_ex/*
