@@ -14,8 +14,7 @@ import cv2
 import numpy as np
 import torch
 import torch.nn.functional as F
-
-from networks.networks import MLP
+from torch import nn
 
 RES = 1024  # working resolution
 FINE = 2048  # last network round, for images at least 1.5 times RES
@@ -275,6 +274,21 @@ def global_map(fixed, moving, fixed_mask, moving_mask):
     return refine(C, *layers(fixed, moving, fixed_mask, moving_mask), GLOBAL_STAGES[3:], AGREE_PX[3:])[0]
 
 
+class MLP(nn.Module):
+    """The implicit network: position in, displacement out. Starts at zero displacement."""
+
+    def __init__(self, width=256):
+        super().__init__()
+        self.layers = nn.Sequential(nn.Linear(2, width), nn.Linear(width, width), nn.Linear(width, width), nn.Linear(width, 2))
+        nn.init.zeros_(self.layers[-1].weight)
+        nn.init.zeros_(self.layers[-1].bias)
+
+    def forward(self, x):
+        for layer in self.layers[:-1]:
+            x = F.relu(layer(x))
+        return self.layers[-1](x)
+
+
 def jacobian(x, u):
     """du/dx, shape (N, 2, 2)."""
     return torch.stack([torch.autograd.grad(u[:, i].sum(), x, create_graph=True)[0] for i in range(2)], 1)
@@ -288,9 +302,7 @@ def register(fixed, moving, local=True, iterations=300, alpha=1.0, seed=1):
     if not local:
         return lambda x: basis(x) @ C
     torch.manual_seed(seed)
-    net = MLP([2, 256, 256, 256, 2]).to(f.device)
-    torch.nn.init.zeros_(net.layers[-1].weight)
-    torch.nn.init.zeros_(net.layers[-1].bias)
+    net = MLP().to(f.device)
     phi = lambda x: basis(x) @ C + net(x)
     inside = fixed_mask[0, 0].nonzero().flip(-1).float() / (RES - 1) * 2 - 1
 
