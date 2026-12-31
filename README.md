@@ -30,7 +30,7 @@ On the 15 official test pairs of [MEMO](https://arxiv.org/abs/2309.14550) (two d
 | VDD-Reg (trained) | 86.7% | 66.7% | 22.0 px |
 | Our previous version | 93.3% | 86.7% | 4.7 px |
 
-**Limits.** Settings were chosen on some pairs of FIRE, FIMD, COph100 and MEMO and on all of FLoRI21, and earlier versions had already been scored on most of the rest, so these are not blind tests. When the global map lands in the wrong place the network cannot recover: this happens on 2 of 15 FLoRI21 pairs, 3 of 30 MEMO pairs and some of the 13 COph100 pairs above 25 px. Widening the search for FLoRI21 cost one MEMO test pair. A pair takes about 22 s on a shared RTX 3090.
+**Limits.** Settings were chosen on some pairs of FIRE, FIMD, COph100 and MEMO and on all of FLoRI21, and earlier versions had already been scored on most of the rest, so these are not blind tests. When the global map lands in the wrong place the network cannot recover: this happens on 2 of 15 FLoRI21 pairs, 3 of 30 MEMO pairs and some of the 13 COph100 pairs above 25 px. MEMO is worse than with our previous version, and we have not isolated why. A pair takes about 22 s on a shared RTX 3090.
 
 `python register_fire.py --data data/FIRE` reproduces FIRE. The loaders for the other benchmarks are not in this repository.
 
