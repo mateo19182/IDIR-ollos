@@ -57,6 +57,18 @@ Round 2 only made a large difference on FLoRI21. On the pairs not used in rounds
 
 FIMD, MEMO and FLoRI21 had never been used when round 1 ended, so their first row is a result with no tuning on them.
 
+The exact values matter little. Halving or doubling one setting at a time, on 24 pairs not used in rounds 1 and 2 (6 each from FIRE, FIMD, COph100 and MEMO), against a score of 0.855 with the settings as they are:
+
+| Setting | Halved | Doubled |
+|---|---|---|
+| Contrast window | 0.853 | 0.820 |
+| Neighbours that must agree | 0.858 | 0.852 |
+| How closely they must agree | 0.855 | 0.857 |
+| Patch size | 0.850 | 0.890 |
+| Network smoothness | 0.855 | 0.855 |
+
+The two larger changes are one pair each: FIRE P43 is lost with the wider contrast window, and MEMO EMA030 is recovered with larger patches. This only measures sensitivity; no setting was changed because of it.
+
 These are not blind tests: earlier versions had been scored on the unused pairs, so their totals were known before the end. [`design_pairs.json`](benchmarks/design_pairs.json) lists the pairs used in rounds 1 and 2.
 
 ## Replicate it
