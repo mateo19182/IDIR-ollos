@@ -2,6 +2,8 @@
 
 One CSV per benchmark: `pair`, `used_for_design` (1 if it was used in [tuning rounds 1 or 2](../README.md#tuning)), `mean_px`, and `landmark_errors_px`, the error of every landmark in pixels of the moving image. `python benchmark.py all --score` turns them into the numbers below. A rerun overwrites the CSV, so `git diff benchmarks` shows any difference.
 
+The errors behind the ablations, tuning and other methods' runs are in [`evidence/`](evidence).
+
 ## Comparison with published methods
 
 | Benchmark | Pairs | Ours | Best comparison found |
