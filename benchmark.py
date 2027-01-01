@@ -191,10 +191,12 @@ def score(bench, path):
         parts = [f"@{t} {success(errors, t):.3f} (per landmark {success_per_landmark(errors, t):.3f})" for t in THRESHOLDS[bench]]
         print(f"  {label:20s} n={len(group):3d}  {'  '.join(parts)}  mean {means.mean():.2f} px  median {np.median(means):.2f} px")
     if bench == "memo":
-        test = [np.array(r[2]) for r in rows if int(r[0][3:]) % 2 == 0]  # the official test half
-        rmse = np.array([np.sqrt((e**2).mean()) for e in test])
-        print(f"  official test        n={len(test):3d}  RMSE<10 {(rmse < 10).mean():.1%}  "
-              f"max<10 {np.mean([e.max() < 10 for e in test]):.1%}  mean RMSE {rmse.mean():.2f} px")
+        # The paper tests on the odd pairs: their error before registration is the 88.48 px of its Table 4.
+        for label, odd in (("official test (odd)", 1), ("other half (even)", 0)):
+            half = [np.array(r[2]) for r in rows if int(r[0][3:]) % 2 == odd]
+            rmse = np.array([np.sqrt((e**2).mean()) for e in half])
+            print(f"  {label:20s} n={len(half):3d}  RMSE<10 {(rmse < 10).mean():.1%}  "
+                  f"max<10 {np.mean([e.max() < 10 for e in half]):.1%}  mean RMSE {rmse.mean():.2f} px")
 
 
 def main():
